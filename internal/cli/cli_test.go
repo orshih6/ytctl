@@ -939,3 +939,16 @@ func TestCommentEditSendsOnlyIDAndText(t *testing.T) {
 		t.Errorf("body = %v", put.Body)
 	}
 }
+
+func TestAnalyticsQueryPassesWhatItIsGiven(t *testing.T) {
+	api := newFakeAPI(t)
+	api.responses["GET /v2/reports"] = `{"columnHeaders":[{"name":"country"},{"name":"views"}],"rows":[["US",10]]}`
+	out, _, err := run(t, "", "analytics", "query", "--dimensions", "country", "--metrics", "views", "--sort", "-views", "--limit", "5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantQuery(t, api.only("GET /v2/reports"), map[string]string{"dimensions": "country", "metrics": "views", "sort": "-views", "maxResults": "5"})
+	if !strings.Contains(out, "COUNTRY") || !strings.Contains(out, "US") {
+		t.Errorf("out = %s", out)
+	}
+}

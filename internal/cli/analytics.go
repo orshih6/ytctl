@@ -22,7 +22,7 @@ func newAnalyticsCommand() *cobra.Command {
 			"A sign-in from before analytics existed in ytctl lacks the permission;\n" +
 			"run `ytctl auth login` again.",
 	}
-	cmd.AddCommand(newAnalyticsVideosCommand(), newAnalyticsRetentionCommand())
+	cmd.AddCommand(newAnalyticsVideosCommand(), newAnalyticsRetentionCommand(), newAnalyticsQueryCommand())
 	return cmd
 }
 
@@ -137,5 +137,58 @@ func newAnalyticsRetentionCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().IntVar(&days, "days", 28, "how many days back, ending today")
+	return cmd
+}
+
+func newAnalyticsQueryCommand() *cobra.Command {
+	var days int
+	var limit int64
+	var dimensions, metrics, sort, filters string
+	cmd := &cobra.Command{
+		Use:   "query",
+		Short: "Run any YouTube Analytics report",
+		Long: "Run a report with the dimensions and metrics you name; see\n" +
+			"https://developers.google.com/youtube/analytics/dimsmets/dims for the list.",
+		Example: "  ytctl analytics query --dimensions insightTrafficSourceType --metrics views --sort -views\n" +
+			"  ytctl analytics query --dimensions country --metrics views,averageViewPercentage --sort -views --limit 10\n" +
+			"  ytctl analytics query --dimensions ageGroup,gender --metrics viewerPercentage",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			start, end, err := dateRange(days, time.Now())
+			if err != nil {
+				return err
+			}
+			client, err := newClient(cmd)
+			if err != nil {
+				return err
+			}
+			report, err := client.Query(cmd.Context(), start, end, dimensions, metrics, sort, filters, limit)
+			if err != nil {
+				return err
+			}
+			return emit(cmd, report, func(w io.Writer) error {
+				rows := make([][]string, 0, len(report.Rows))
+				for _, row := range report.Rows {
+					cells := make([]string, 0, len(row))
+					for _, v := range row {
+						cells = append(cells, yt.Cell(v))
+					}
+					rows = append(rows, cells)
+				}
+				headers := make([]string, len(report.Columns))
+				for i, c := range report.Columns {
+					headers[i] = strings.ToUpper(c)
+				}
+				return output.Table(w, headers, rows)
+			})
+		},
+	}
+	f := cmd.Flags()
+	f.IntVar(&days, "days", 28, "how many days back, ending today")
+	f.StringVar(&dimensions, "dimensions", "", "comma-separated dimensions, e.g. country")
+	f.StringVar(&metrics, "metrics", "views", "comma-separated metrics")
+	f.StringVar(&sort, "sort", "", "sort by a metric; prefix - for descending")
+	f.StringVar(&filters, "filters", "", "e.g. video==ID or country==US")
+	f.Int64Var(&limit, "limit", 0, "maximum rows (some dimensions require one)")
 	return cmd
 }

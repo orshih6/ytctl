@@ -58,6 +58,29 @@ func (c *Client) RetentionReport(ctx context.Context, videoID, start, end string
 	return toReport(resp.ColumnHeaders, resp.Rows), nil
 }
 
+// Query runs any Analytics report on the signed-in channel. sort and
+// filters may be empty.
+func (c *Client) Query(ctx context.Context, start, end, dimensions, metrics, sort, filters string, limit int64) (*Report, error) {
+	call := c.analytics.Reports.Query().Ids("channel==MINE").StartDate(start).EndDate(end).Metrics(metrics)
+	if dimensions != "" {
+		call = call.Dimensions(dimensions)
+	}
+	if sort != "" {
+		call = call.Sort(sort)
+	}
+	if filters != "" {
+		call = call.Filters(filters)
+	}
+	if limit > 0 {
+		call = call.MaxResults(limit)
+	}
+	resp, err := call.Context(ctx).Do()
+	if err != nil {
+		return nil, explain(err)
+	}
+	return toReport(resp.ColumnHeaders, resp.Rows), nil
+}
+
 func toReport(headers []*youtubeanalytics.ResultTableColumnHeader, rows [][]any) *Report {
 	r := &Report{Rows: rows}
 	for _, h := range headers {
