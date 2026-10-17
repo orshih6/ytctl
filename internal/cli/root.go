@@ -155,6 +155,7 @@ func newRootCommand() *cobra.Command {
 		newPlaylistCommand(),
 		newCommentCommand(),
 		newUploadCommand(),
+		newAnalyticsCommand(),
 	)
 
 	return cmd

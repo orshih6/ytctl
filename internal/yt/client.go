@@ -12,6 +12,7 @@ import (
 	"google.golang.org/api/googleapi"
 	"google.golang.org/api/option"
 	"google.golang.org/api/youtube/v3"
+	"google.golang.org/api/youtubeanalytics/v2"
 )
 
 // uploadChunkSize is how much of a video goes out per request. A failed
@@ -28,7 +29,8 @@ var (
 
 // Client calls the YouTube Data API as the signed-in account.
 type Client struct {
-	svc *youtube.Service
+	svc       *youtube.Service
+	analytics *youtubeanalytics.Service
 }
 
 // New returns a Client that sends its requests through httpClient, which
@@ -43,7 +45,11 @@ func New(ctx context.Context, httpClient *http.Client, endpoint string) (*Client
 	if err != nil {
 		return nil, fmt.Errorf("creating YouTube client: %w", err)
 	}
-	return &Client{svc: svc}, nil
+	an, err := youtubeanalytics.NewService(ctx, opts...)
+	if err != nil {
+		return nil, fmt.Errorf("creating YouTube Analytics client: %w", err)
+	}
+	return &Client{svc: svc, analytics: an}, nil
 }
 
 // NotFoundError reports that the API answered successfully but had no
@@ -578,6 +584,16 @@ func (c *Client) PostComment(ctx context.Context, videoID, text string) (*youtub
 func (c *Client) ReplyToComment(ctx context.Context, threadID, text string) (*youtube.Comment, error) {
 	out, err := c.svc.Comments.Insert([]string{"snippet"}, &youtube.Comment{
 		Snippet: &youtube.CommentSnippet{ParentId: threadID, TextOriginal: text},
+	}).Context(ctx).Do()
+	return out, explain(err)
+}
+
+// EditComment replaces the text of one of the account's own comments. A
+// top-level comment's ID is its thread's ID.
+func (c *Client) EditComment(ctx context.Context, commentID, text string) (*youtube.Comment, error) {
+	out, err := c.svc.Comments.Update([]string{"snippet"}, &youtube.Comment{
+		Id:      commentID,
+		Snippet: &youtube.CommentSnippet{TextOriginal: text},
 	}).Context(ctx).Do()
 	return out, explain(err)
 }

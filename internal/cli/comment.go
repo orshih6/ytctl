@@ -14,7 +14,7 @@ func newCommentCommand() *cobra.Command {
 		Use:   "comment",
 		Short: "Read and write comments",
 	}
-	cmd.AddCommand(newCommentListCommand(), newCommentPostCommand(), newCommentReplyCommand())
+	cmd.AddCommand(newCommentListCommand(), newCommentPostCommand(), newCommentReplyCommand(), newCommentEditCommand())
 	return cmd
 }
 
@@ -99,6 +99,29 @@ func newCommentReplyCommand() *cobra.Command {
 			}
 			return emit(cmd, reply, func(w io.Writer) error {
 				_, err := fmt.Fprintf(w, "Posted reply %s\n", reply.Id)
+				return err
+			})
+		},
+	}
+}
+
+func newCommentEditCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "edit <comment-id> <text>",
+		Short: "Replace the text of one of your own comments",
+		Long:  "Replace the text of a comment the signed-in account wrote. For a top-level\ncomment, the comment ID is the thread ID that `comment post` printed.",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			client, err := newClient(cmd)
+			if err != nil {
+				return err
+			}
+			c, err := client.EditComment(cmd.Context(), args[0], args[1])
+			if err != nil {
+				return err
+			}
+			return emit(cmd, c, func(w io.Writer) error {
+				_, err := fmt.Fprintf(w, "Edited comment %s\n", c.Id)
 				return err
 			})
 		},

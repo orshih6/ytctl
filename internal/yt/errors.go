@@ -16,9 +16,10 @@ var hints = map[string]string{
 	"uploadLimitExceeded":                   "the channel has reached YouTube's limit on uploads for now; try again in a day",
 	"youtubeSignupRequired":                 "this Google account has no YouTube channel yet; create one at youtube.com first",
 	"insufficientPermissions":               "the stored sign-in does not cover this action; run `ytctl auth login` again and grant every permission it asks for",
+	"ACCESS_TOKEN_SCOPE_INSUFFICIENT":       "the stored sign-in predates the analytics permission; run `ytctl auth login` again and grant every permission it asks for",
 	"commentsDisabled":                      "comments are turned off for this video",
 	"forbidden":                             "the signed-in account is not allowed to do this; it can only change its own channel's videos, playlists and comments",
-	"accessNotConfigured":                   "the YouTube Data API v3 is not enabled for the Google Cloud project that owns the OAuth client; enable it in the Cloud console",
+	"accessNotConfigured":                   "this API is not enabled for the Google Cloud project that owns the OAuth client; enable it with the link below",
 	"invalidPublishAt":                      "the scheduled publish time was rejected; it must be in the future",
 	"playlistContainsMaximumNumberOfVideos": "the playlist is full",
 }

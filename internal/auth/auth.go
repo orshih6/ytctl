@@ -20,10 +20,11 @@ import (
 
 // Scopes are what ytctl asks for: youtube.force-ssl covers reading and
 // managing the account's videos, playlists and comments; youtube.upload
-// covers uploading.
+// covers uploading; yt-analytics.readonly covers the analytics reports.
 var Scopes = []string{
 	"https://www.googleapis.com/auth/youtube.force-ssl",
 	"https://www.googleapis.com/auth/youtube.upload",
+	"https://www.googleapis.com/auth/yt-analytics.readonly",
 }
 
 // revokeURL is Google's token revocation endpoint. A variable so tests can

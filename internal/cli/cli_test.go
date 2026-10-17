@@ -888,3 +888,54 @@ func TestChannelUpdateSendsBrandingAndStatusSeparately(t *testing.T) {
 		t.Fatalf("puts = %v", puts)
 	}
 }
+
+func TestAnalyticsVideosAsksForThePerVideoReport(t *testing.T) {
+	api := newFakeAPI(t)
+	api.responses["GET /v2/reports"] = `{"columnHeaders":[{"name":"video"},{"name":"views"}],"rows":[["vid1",120]]}`
+
+	out, _, err := run(t, "", "--json", "analytics", "videos", "--days", "7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := api.only("GET /v2/reports")
+	wantQuery(t, req, map[string]string{"ids": "channel==MINE", "dimensions": "video", "sort": "-views"})
+	if !strings.Contains(req.Query["metrics"], "averageViewPercentage") {
+		t.Errorf("metrics = %q", req.Query["metrics"])
+	}
+	if !strings.Contains(out, `"vid1"`) {
+		t.Errorf("out = %s", out)
+	}
+}
+
+func TestAnalyticsRetentionFiltersOneVideo(t *testing.T) {
+	api := newFakeAPI(t)
+	api.responses["GET /v2/reports"] = `{"columnHeaders":[{"name":"elapsedVideoTimeRatio"},{"name":"audienceWatchRatio"},{"name":"relativeRetentionPerformance"}],"rows":[[0.5,0.62,0.7]]}`
+
+	out, _, err := run(t, "", "analytics", "retention", "vid1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantQuery(t, api.only("GET /v2/reports"), map[string]string{"filters": "video==vid1", "dimensions": "elapsedVideoTimeRatio"})
+	if !strings.Contains(out, " 50%") || !strings.Contains(out, "0.62") {
+		t.Errorf("out = %s", out)
+	}
+}
+
+func TestDateRangeEndsToday(t *testing.T) {
+	start, end, err := dateRange(28, time.Date(2026, 10, 17, 3, 0, 0, 0, time.UTC))
+	if err != nil || start != "2026-09-20" || end != "2026-10-17" {
+		t.Errorf("got %s..%s, %v", start, end, err)
+	}
+}
+
+func TestCommentEditSendsOnlyIDAndText(t *testing.T) {
+	api := newFakeAPI(t)
+	if _, _, err := run(t, "", "comment", "edit", "Ugx1", "fixed text"); err != nil {
+		t.Fatal(err)
+	}
+	put := api.only("PUT /youtube/v3/comments")
+	wantQuery(t, put, map[string]string{"part": "snippet"})
+	if dig(put.Body, "id") != "Ugx1" || dig(put.Body, "snippet", "textOriginal") != "fixed text" {
+		t.Errorf("body = %v", put.Body)
+	}
+}
