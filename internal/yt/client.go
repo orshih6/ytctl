@@ -80,6 +80,95 @@ func (c *Client) Channel(ctx context.Context, id string) (*youtube.Channel, erro
 	return resp.Items[0], nil
 }
 
+// ChannelPatch names the channel settings to change; nil leaves a setting
+// as it is.
+type ChannelPatch struct {
+	Description     *string
+	Keywords        *string
+	Country         *string
+	DefaultLanguage *string
+	MadeForKids     *bool
+	// BannerURL is the address that UploadBanner returned.
+	BannerURL *string
+}
+
+// UpdateMyChannel changes only the settings in patch on the signed-in
+// account's channel.
+//
+// Like a video's parts, "brandingSettings" is replaced as a whole, so the
+// current settings are fetched and sent back with the changes.
+func (c *Client) UpdateMyChannel(ctx context.Context, patch ChannelPatch) (*youtube.Channel, error) {
+	cur, err := c.MyChannel(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// The API refuses "brandingSettings" alongside any other part, so each
+	// part goes out in its own request.
+	var out *youtube.Channel
+
+	if patch.Description != nil || patch.Keywords != nil || patch.Country != nil || patch.DefaultLanguage != nil || patch.BannerURL != nil {
+		b := &youtube.ChannelBrandingSettings{Channel: &youtube.ChannelSettings{}}
+		if cur.BrandingSettings != nil {
+			if cs := cur.BrandingSettings.Channel; cs != nil {
+				b.Channel = &youtube.ChannelSettings{
+					Description:         cs.Description,
+					Keywords:            cs.Keywords,
+					Country:             cs.Country,
+					DefaultLanguage:     cs.DefaultLanguage,
+					UnsubscribedTrailer: cs.UnsubscribedTrailer,
+				}
+			}
+			if img := cur.BrandingSettings.Image; img != nil && img.BannerExternalUrl != "" {
+				b.Image = &youtube.ImageSettings{BannerExternalUrl: img.BannerExternalUrl}
+			}
+		}
+		if patch.Description != nil {
+			b.Channel.Description = *patch.Description
+		}
+		if patch.Keywords != nil {
+			b.Channel.Keywords = *patch.Keywords
+		}
+		if patch.Country != nil {
+			b.Channel.Country = *patch.Country
+		}
+		if patch.DefaultLanguage != nil {
+			b.Channel.DefaultLanguage = *patch.DefaultLanguage
+		}
+		if patch.BannerURL != nil {
+			b.Image = &youtube.ImageSettings{BannerExternalUrl: *patch.BannerURL}
+		}
+		b.Channel.ForceSendFields = []string{"Description", "Keywords"}
+		if out, err = c.svc.Channels.Update([]string{"brandingSettings"}, &youtube.Channel{Id: cur.Id, BrandingSettings: b}).Context(ctx).Do(); err != nil {
+			return nil, explain(err)
+		}
+	}
+
+	if patch.MadeForKids != nil {
+		st := &youtube.ChannelStatus{
+			SelfDeclaredMadeForKids: *patch.MadeForKids,
+			ForceSendFields:         []string{"SelfDeclaredMadeForKids"},
+		}
+		if out, err = c.svc.Channels.Update([]string{"status"}, &youtube.Channel{Id: cur.Id, Status: st}).Context(ctx).Do(); err != nil {
+			return nil, explain(err)
+		}
+	}
+
+	if out == nil {
+		return nil, errors.New("nothing to update")
+	}
+	return out, nil
+}
+
+// UploadBanner uploads image for use as a channel banner and returns the
+// URL to set with UpdateMyChannel. Uploading alone changes nothing.
+func (c *Client) UploadBanner(ctx context.Context, image io.Reader) (string, error) {
+	resp, err := c.svc.ChannelBanners.Insert(&youtube.ChannelBannerResource{}).Media(image).Context(ctx).Do()
+	if err != nil {
+		return "", explain(err)
+	}
+	return resp.Url, nil
+}
+
 // FindChannels looks a channel up by name: an @handle if name starts with
 // "@", otherwise a legacy username.
 func (c *Client) FindChannels(ctx context.Context, name string) ([]*youtube.Channel, error) {

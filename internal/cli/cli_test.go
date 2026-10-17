@@ -824,3 +824,67 @@ func TestUploadChecksLocalFilesBeforeUploading(t *testing.T) {
 		t.Errorf("a doomed upload still reached the API: %v", api.routes())
 	}
 }
+
+func TestChannelUpdateKeepsWhatWasNotChanged(t *testing.T) {
+	api := newFakeAPI(t)
+	api.responses["GET /youtube/v3/channels"] = `{"items":[{"id":"UC1","brandingSettings":{"channel":{"title":"T","description":"Old","keywords":"a b","country":"MN"},"image":{"bannerExternalUrl":"https://banner"}}}]}`
+
+	if _, _, err := run(t, "", "channel", "update", "--description", "New"); err != nil {
+		t.Fatal(err)
+	}
+	put := api.only("PUT /youtube/v3/channels")
+	wantQuery(t, put, map[string]string{"part": "brandingSettings"})
+	if dig(put.Body, "brandingSettings", "channel", "description") != "New" ||
+		dig(put.Body, "brandingSettings", "channel", "keywords") != "a b" ||
+		dig(put.Body, "brandingSettings", "channel", "country") != "MN" ||
+		dig(put.Body, "brandingSettings", "image", "bannerExternalUrl") != "https://banner" {
+		t.Errorf("body = %v", put.Body)
+	}
+	if dig(put.Body, "id") != "UC1" || dig(put.Body, "status") != nil {
+		t.Errorf("body = %v", put.Body)
+	}
+}
+
+func TestChannelUpdateMadeForKids(t *testing.T) {
+	api := newFakeAPI(t)
+	api.responses["GET /youtube/v3/channels"] = `{"items":[{"id":"UC1"}]}`
+
+	if _, _, err := run(t, "", "channel", "update", "--made-for-kids"); err != nil {
+		t.Fatal(err)
+	}
+	put := api.only("PUT /youtube/v3/channels")
+	wantQuery(t, put, map[string]string{"part": "status"})
+	if dig(put.Body, "status", "selfDeclaredMadeForKids") != true || dig(put.Body, "brandingSettings") != nil {
+		t.Errorf("body = %v", put.Body)
+	}
+}
+
+func TestChannelBannerUploadsThenSets(t *testing.T) {
+	api := newFakeAPI(t)
+	api.responses["GET /youtube/v3/channels"] = `{"items":[{"id":"UC1","brandingSettings":{"channel":{"description":"Kept"}}}]}`
+	api.responses["POST /upload/youtube/v3/channelBanners/insert"] = `{"url":"https://new-banner"}`
+	img := filepath.Join(t.TempDir(), "b.png")
+	os.WriteFile(img, []byte("png"), 0o600)
+
+	if _, _, err := run(t, "", "channel", "banner", img); err != nil {
+		t.Fatal(err)
+	}
+	put := api.only("PUT /youtube/v3/channels")
+	if dig(put.Body, "brandingSettings", "image", "bannerExternalUrl") != "https://new-banner" ||
+		dig(put.Body, "brandingSettings", "channel", "description") != "Kept" {
+		t.Errorf("body = %v", put.Body)
+	}
+}
+
+func TestChannelUpdateSendsBrandingAndStatusSeparately(t *testing.T) {
+	api := newFakeAPI(t)
+	api.responses["GET /youtube/v3/channels"] = `{"items":[{"id":"UC1"}]}`
+
+	if _, _, err := run(t, "", "channel", "update", "--description", "D", "--made-for-kids"); err != nil {
+		t.Fatal(err)
+	}
+	puts := api.to("PUT /youtube/v3/channels")
+	if len(puts) != 2 || puts[0].Query["part"] != "brandingSettings" || puts[1].Query["part"] != "status" {
+		t.Fatalf("puts = %v", puts)
+	}
+}
