@@ -263,21 +263,33 @@ func (c *Client) Uploads(ctx context.Context, channelID string, limit int64) ([]
 		return nil, nil
 	}
 
-	items, err := c.svc.PlaylistItems.List([]string{"contentDetails"}).
-		PlaylistId(details.RelatedPlaylists.Uploads).MaxResults(limit).Context(ctx).Do()
-	if err != nil {
-		// A channel that has never uploaded has an uploads playlist ID
-		// that does not resolve.
-		var nf *googleapi.Error
-		if errors.As(err, &nf) && nf.Code == http.StatusNotFound {
-			return nil, nil
+	// The API returns at most 50 items a page, so longer lists are
+	// read page by page.
+	var ids []string
+	page := ""
+	for int64(len(ids)) < limit {
+		call := c.svc.PlaylistItems.List([]string{"contentDetails"}).
+			PlaylistId(details.RelatedPlaylists.Uploads).MaxResults(min(limit-int64(len(ids)), 50))
+		if page != "" {
+			call = call.PageToken(page)
 		}
-		return nil, explain(err)
-	}
-	ids := make([]string, 0, len(items.Items))
-	for _, it := range items.Items {
-		if it.ContentDetails != nil && it.ContentDetails.VideoId != "" {
-			ids = append(ids, it.ContentDetails.VideoId)
+		items, err := call.Context(ctx).Do()
+		if err != nil {
+			// A channel that has never uploaded has an uploads playlist ID
+			// that does not resolve.
+			var nf *googleapi.Error
+			if errors.As(err, &nf) && nf.Code == http.StatusNotFound {
+				return nil, nil
+			}
+			return nil, explain(err)
+		}
+		for _, it := range items.Items {
+			if it.ContentDetails != nil && it.ContentDetails.VideoId != "" {
+				ids = append(ids, it.ContentDetails.VideoId)
+			}
+		}
+		if page = items.NextPageToken; page == "" {
+			break
 		}
 	}
 	return ids, nil
@@ -289,13 +301,16 @@ func (c *Client) Videos(ctx context.Context, ids []string) ([]*youtube.Video, er
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	resp, err := c.svc.Videos.List(videoParts).Id(ids...).MaxResults(50).Context(ctx).Do()
-	if err != nil {
-		return nil, explain(err)
-	}
-	byID := make(map[string]*youtube.Video, len(resp.Items))
-	for _, v := range resp.Items {
-		byID[v.Id] = v
+	// The API takes at most 50 IDs per request.
+	byID := make(map[string]*youtube.Video, len(ids))
+	for i := 0; i < len(ids); i += 50 {
+		resp, err := c.svc.Videos.List(videoParts).Id(ids[i:min(i+50, len(ids))]...).MaxResults(50).Context(ctx).Do()
+		if err != nil {
+			return nil, explain(err)
+		}
+		for _, v := range resp.Items {
+			byID[v.Id] = v
+		}
 	}
 	videos := make([]*youtube.Video, 0, len(ids))
 	for _, id := range ids {

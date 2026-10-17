@@ -75,7 +75,11 @@ func newVideoListCommand() *cobra.Command {
 			"that YouTube allows a project by default.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := errors.Join(checkLimit(limit, 50), oneOf("order", order, searchOrders...)); err != nil {
+			max := int64(50)
+			if order == "date" {
+				max = 500
+			}
+			if err := errors.Join(checkLimit(limit, max), oneOf("order", order, searchOrders...)); err != nil {
 				return err
 			}
 			client, err := newClient(cmd)
@@ -124,7 +128,7 @@ func newVideoListCommand() *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().Int64Var(&limit, "limit", 25, "number of results, 1-50")
+	cmd.Flags().Int64Var(&limit, "limit", 25, "number of results: 1-500 newest first, 1-50 for any other --order")
 	cmd.Flags().StringVar(&order, "order", "date", "sort order: "+strings.Join(searchOrders, ", ")+" (all but date use a search)")
 	cmd.Flags().StringVar(&channel, "channel", "", "list this channel's videos instead of your own")
 	return cmd
