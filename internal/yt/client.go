@@ -543,6 +543,11 @@ func (c *Client) UpdatePlaylist(ctx context.Context, id string, patch PlaylistPa
 	return out, explain(err)
 }
 
+// DeleteVideo deletes one of the signed-in channel's own videos. It cannot be undone.
+func (c *Client) DeleteVideo(ctx context.Context, id string) error {
+	return explain(c.svc.Videos.Delete(id).Context(ctx).Do())
+}
+
 // DeletePlaylist deletes a playlist. The videos in it are not affected.
 func (c *Client) DeletePlaylist(ctx context.Context, id string) error {
 	return explain(c.svc.Playlists.Delete(id).Context(ctx).Do())

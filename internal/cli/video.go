@@ -29,6 +29,7 @@ func newVideoCommand() *cobra.Command {
 		newVideoGetCommand(),
 		newVideoUpdateCommand(),
 		newVideoRateCommand(),
+		newVideoDeleteCommand(),
 		newVideoCategoriesCommand(),
 		newVideoThumbnailCommand(),
 	)
@@ -255,6 +256,39 @@ func newVideoUpdateCommand() *cobra.Command {
 	cmd.Flags().StringVar(&privacy, "privacy", "", "new privacy: "+strings.Join(privacyStatuses, ", "))
 	cmd.Flags().StringVar(&publishAt, "publish-at", "", "new scheduled publication time, e.g. 2030-01-31T09:00:00+08:00 (\"\" cancels the schedule)")
 	return cmd
+}
+
+func newVideoDeleteCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "delete <id>",
+		Short: "Delete one of your videos (it cannot be undone)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			client, err := newClient(cmd)
+			if err != nil {
+				return err
+			}
+			if !flagYes {
+				// Asking by title and privacy, not by an opaque ID, is what gives
+				// the question a chance of catching a wrong paste or a public video.
+				v, err := client.Video(cmd.Context(), args[0])
+				if err != nil {
+					return err
+				}
+				question := fmt.Sprintf("Delete video %q (%s)? This cannot be undone.", v.Snippet.Title, v.Status.PrivacyStatus)
+				if err := confirm(cmd, question); err != nil {
+					return err
+				}
+			}
+			if err := client.DeleteVideo(cmd.Context(), args[0]); err != nil {
+				return err
+			}
+			return emit(cmd, map[string]string{"deleted": args[0]}, func(w io.Writer) error {
+				_, err := fmt.Fprintf(w, "Deleted video %s\n", args[0])
+				return err
+			})
+		},
+	}
 }
 
 func newVideoRateCommand() *cobra.Command {

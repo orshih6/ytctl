@@ -77,6 +77,7 @@ automatically. `ytctl auth logout` revokes it and deletes the file.
 | `ytctl video update <id>` | Change title, description, tags, category, privacy, schedule |
 | `ytctl video rate <id> like\|dislike\|none` | Rate a video |
 | `ytctl video thumbnail <id> <image>` | Set a custom thumbnail |
+| `ytctl video delete <id>` | Delete one of your videos (asks first, naming its title and privacy) |
 | `ytctl video categories [--region US]` | List category IDs |
 | `ytctl channel mine` / `get <id>` / `find <@handle>` | Look up channels |
 | `ytctl playlist list` / `get` / `create` / `update` / `delete` | Manage playlists |
@@ -88,7 +89,7 @@ Every command has `--help`. Global flags:
 
 - `--json` prints the API's own response instead of a table, for scripts and agents.
 - `--quiet` suppresses the upload progress line.
-- `--yes` skips the confirmation before `playlist delete` and `playlist remove`.
+- `--yes` skips the confirmation before `video delete`, `playlist delete` and `playlist remove`.
 
 ### Uploading
 

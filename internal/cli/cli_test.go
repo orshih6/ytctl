@@ -515,6 +515,29 @@ func TestPlaylistDeleteAsksFirst(t *testing.T) {
 	wantQuery(t, api.only("DELETE /youtube/v3/playlists"), map[string]string{"id": "PL1"})
 }
 
+func TestVideoDeleteAsksFirst(t *testing.T) {
+	api := newFakeAPI(t)
+	api.responses["GET /youtube/v3/videos"] = `{"items":[{"id":"vid","snippet":{"title":"Old copy"},"status":{"privacyStatus":"private"}}]}`
+
+	_, stderr, err := run(t, "n\n", "video", "delete", "vid")
+	if err == nil {
+		t.Error("declined delete reported success")
+	}
+	if !strings.Contains(stderr, "Old copy") || !strings.Contains(stderr, "private") {
+		t.Errorf("the question does not name the video and its privacy: %q", stderr)
+	}
+	for _, r := range api.routes() {
+		if strings.HasPrefix(r, "DELETE") {
+			t.Fatal("video was deleted after answering no")
+		}
+	}
+
+	if _, _, err := run(t, "y\n", "video", "delete", "vid"); err != nil {
+		t.Fatal(err)
+	}
+	wantQuery(t, api.only("DELETE /youtube/v3/videos"), map[string]string{"id": "vid"})
+}
+
 func TestPlaylistItemsAddRemove(t *testing.T) {
 	api := newFakeAPI(t)
 	api.responses["POST /youtube/v3/playlistItems"] = `{"id":"ITEM1"}`
