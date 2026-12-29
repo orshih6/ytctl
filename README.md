@@ -188,6 +188,40 @@ id=$(ytctl upload clip.mp4 --meta youtube.md --json -q | jq -r .videoId)
 Results go to stdout; progress, prompts and errors go to stderr. The exit status is 0 on
 success, 1 on failure and 130 when interrupted.
 
+## MCP server
+
+`ytctl mcp` lets an AI assistant work with your channels over the
+[Model Context Protocol](https://modelcontextprotocol.io). It never sees a Google token.
+
+On the same machine, with the sign-in you already have:
+
+```bash
+claude mcp add youtube -- ytctl mcp
+```
+
+As a server, for several channels (`docker run ghcr.io/orshih6/ytctl` starts it on `:8818`):
+
+```bash
+export YTCTL_MCP_TOKEN=$(openssl rand -hex 24)        # clients send it as a bearer token
+export YTCTL_MCP_URL=http://my-server:8818            # where clients reach it
+ytctl mcp --http :8818 --channels "main=/secrets/main.json; kids=/secrets/kids.json"
+```
+
+| Tools | |
+|---|---|
+| Read | `list_channels`, `list_videos`, `get_video`, `search_videos`, `list_playlists`, `list_comments`, `analytics_videos`, `analytics_retention`, `analytics_query`, `get_read_link` |
+| Change | `upload_video`, `set_thumbnail`, `update_video`, `create_playlist`, `add_to_playlist`, `post_comment`, `reply_to_comment` |
+
+**Set your client to ask before each tool in the second row.** Nothing deletes: use the command
+line for that.
+
+- `upload_video` checks the title, schedule and sign-in, then gives a link that takes the file once
+  (`curl -T`), within 30 minutes. Uploads are private unless told otherwise.
+- `get_read_link` gives a link that works for 3 hours and only reads. With
+  `YTCTL_READ_URL=<link>`, every reading `ytctl` command works on a machine that has no sign-in, so
+  scripts can fetch numbers without a token.
+- A changed token file is picked up without a restart.
+
 ## Things YouTube decides
 
 - **Quota.** By default a Google Cloud project gets 100 uploads a day and 100 searches a

@@ -11,26 +11,13 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-	"google.golang.org/api/youtube/v3"
 
 	"github.com/orshih6/ytctl/internal/meta"
+	"github.com/orshih6/ytctl/internal/yt"
 )
 
 // defaultCategory is "Science & Technology".
 const defaultCategory = "28"
-
-// uploadOptions is what the upload flags (and a --meta file) add up to.
-type uploadOptions struct {
-	Title       string
-	Description string
-	Tags        []string
-	Privacy     string
-	Category    string
-	PublishAt   string
-	MadeForKids bool
-	// SyntheticMedia discloses realistic altered or AI-generated content.
-	SyntheticMedia bool
-}
 
 // uploadResult is what `upload --json` prints.
 type uploadResult struct {
@@ -44,7 +31,7 @@ type uploadResult struct {
 
 func newUploadCommand() *cobra.Command {
 	var (
-		opts      uploadOptions
+		opts      yt.Draft
 		tags      string
 		metaPath  string
 		thumbnail string
@@ -88,7 +75,10 @@ func newUploadCommand() *cobra.Command {
 				opts.Tags = meta.SplitTags(tags)
 			}
 
-			video, err := buildUpload(opts, time.Now())
+			if strings.TrimSpace(opts.Title) == "" {
+				return errors.New("a title is required: pass --title, or --meta with a \"## Title\" section")
+			}
+			video, err := opts.Video(time.Now())
 			if err != nil {
 				return err
 			}
@@ -225,66 +215,6 @@ func openSource(ctx context.Context, source string) (rc io.ReadCloser, size int6
 		return nil, 0, fmt.Errorf("%s serves a web page (%s), not a video file; use a direct link to the file", source, ct)
 	}
 	return resp.Body, resp.ContentLength, nil
-}
-
-// buildUpload validates the options and turns them into the resource to
-// insert. now is the time to judge --publish-at against.
-func buildUpload(opts uploadOptions, now time.Time) (*youtube.Video, error) {
-	if strings.TrimSpace(opts.Title) == "" {
-		return nil, errors.New("a title is required: pass --title, or --meta with a \"## Title\" section")
-	}
-	if err := checkTitle(opts.Title); err != nil {
-		return nil, err
-	}
-	if len(opts.Description) > 5000 {
-		return nil, fmt.Errorf("the description is %d bytes; YouTube allows at most 5000", len(opts.Description))
-	}
-	if strings.ContainsAny(opts.Description, "<>") {
-		return nil, errors.New("the description must not contain < or >")
-	}
-	if err := oneOf("privacy", opts.Privacy, privacyStatuses...); err != nil {
-		return nil, err
-	}
-
-	status := &youtube.VideoStatus{
-		PrivacyStatus:           opts.Privacy,
-		SelfDeclaredMadeForKids: opts.MadeForKids,
-		ContainsSyntheticMedia:  opts.SyntheticMedia,
-		// "Not made for kids" has to be said out loud, or YouTube leaves
-		// the question open and asks it again in Studio.
-		ForceSendFields: []string{"SelfDeclaredMadeForKids"},
-	}
-	if opts.PublishAt != "" {
-		at, err := parsePublishAt(opts.PublishAt, now)
-		if err != nil {
-			return nil, err
-		}
-		status.PublishAt = at.UTC().Format(time.RFC3339)
-		status.PrivacyStatus = "private"
-	}
-
-	return &youtube.Video{
-		Snippet: &youtube.VideoSnippet{
-			Title:       opts.Title,
-			Description: opts.Description,
-			Tags:        opts.Tags,
-			CategoryId:  opts.Category,
-		},
-		Status: status,
-	}, nil
-}
-
-// parsePublishAt reads a --publish-at value, which must be a full
-// timestamp later than now.
-func parsePublishAt(value string, now time.Time) (time.Time, error) {
-	at, err := time.Parse(time.RFC3339, value)
-	if err != nil {
-		return time.Time{}, fmt.Errorf("invalid --publish-at %q: use a full timestamp with a UTC offset, like 2030-01-31T09:00:00+08:00", value)
-	}
-	if !at.After(now) {
-		return time.Time{}, fmt.Errorf("invalid --publish-at %q: that time has already passed", value)
-	}
-	return at, nil
 }
 
 // progress reports an upload's advance on one rewritten line. It only

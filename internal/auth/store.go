@@ -84,6 +84,12 @@ func TokenSource(ctx context.Context, cfg *oauth2.Config, path string) (oauth2.T
 	return &savingSource{base: cfg.TokenSource(ctx, tok), path: path, last: tok.AccessToken}, nil
 }
 
+// ReadOnlySource is TokenSource for a token file that can't be written, such
+// as a mounted secret: refreshed tokens stay in memory.
+func ReadOnlySource(ctx context.Context, cfg *oauth2.Config, tok *oauth2.Token) oauth2.TokenSource {
+	return &savingSource{base: cfg.TokenSource(ctx, tok), last: tok.AccessToken}
+}
+
 type savingSource struct {
 	base oauth2.TokenSource
 	path string
@@ -104,7 +110,7 @@ func (s *savingSource) Token() (*oauth2.Token, error) {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if tok.AccessToken != s.last {
+	if s.path != "" && tok.AccessToken != s.last {
 		// Losing a refreshed access token only costs another refresh next
 		// run, so a failed save is not worth failing the command over.
 		if SaveToken(s.path, tok) == nil {

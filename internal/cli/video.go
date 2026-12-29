@@ -196,7 +196,7 @@ func newVideoUpdateCommand() *cobra.Command {
 			var patch yt.VideoPatch
 			flags := cmd.Flags()
 			if flags.Changed("title") {
-				if err := checkTitle(title); err != nil {
+				if err := yt.CheckTitle(title); err != nil {
 					return err
 				}
 				patch.Title = &title
@@ -225,7 +225,7 @@ func newVideoUpdateCommand() *cobra.Command {
 					if patch.PrivacyStatus != nil && privacy != "private" {
 						return fmt.Errorf("--publish-at cannot be combined with --privacy %s: a scheduled video is private until its time comes", privacy)
 					}
-					at, err := parsePublishAt(publishAt, time.Now())
+					at, err := yt.ParsePublishAt(publishAt, time.Now())
 					if err != nil {
 						return err
 					}
@@ -385,20 +385,6 @@ func localTime(ts string) string {
 		return ts
 	}
 	return at.Local().Format("2006-01-02 15:04")
-}
-
-// checkTitle enforces YouTube's limits on a title before a request (or a
-// whole upload) is spent finding them out.
-func checkTitle(title string) error {
-	switch {
-	case strings.TrimSpace(title) == "":
-		return errors.New("the title must not be empty")
-	case len([]rune(title)) > 100:
-		return fmt.Errorf("the title is %d characters; YouTube allows at most 100", len([]rune(title)))
-	case strings.ContainsAny(title, "<>"):
-		return errors.New("the title must not contain < or >")
-	}
-	return nil
 }
 
 func writeVideo(w io.Writer, v *youtube.Video) error {

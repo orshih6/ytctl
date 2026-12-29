@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"runtime"
 	"time"
@@ -78,7 +79,8 @@ func newAuthStatusCommand() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := configFrom(cmd)
-			if _, err := auth.LoadToken(cfg.TokenPath); err != nil {
+			viaLink := os.Getenv(readURLEnv) != ""
+			if _, err := auth.LoadToken(cfg.TokenPath); err != nil && !viaLink {
 				return err
 			}
 			client, err := newClient(cmd)
@@ -88,6 +90,16 @@ func newAuthStatusCommand() *cobra.Command {
 			ch, err := client.MyChannel(cmd.Context())
 			if err != nil {
 				return err
+			}
+			if viaLink {
+				status := map[string]any{"channelId": ch.Id, "channelTitle": ch.Snippet.Title, "readOnly": true}
+				return emit(cmd, status, func(w io.Writer) error {
+					return output.Fields(w, []output.Field{
+						{Name: "Channel", Value: ch.Snippet.Title},
+						{Name: "Channel ID", Value: ch.Id},
+						{Name: "Access", Value: "read-only link (" + readURLEnv + ")"},
+					})
+				})
 			}
 
 			// Read again: looking the channel up may have refreshed it.

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -35,6 +36,10 @@ var (
 	flagYes              bool
 )
 
+// readURLEnv names a temporary read-only link from an `ytctl mcp` server's
+// get_read_link. With it, every reading command works without a sign-in here.
+const readURLEnv = "YTCTL_READ_URL"
+
 type configKey struct{}
 
 func configFrom(cmd *cobra.Command) config.Config {
@@ -45,6 +50,9 @@ func configFrom(cmd *cobra.Command) config.Config {
 // newClient builds the API client for a command from the stored sign-in.
 // A variable so tests can substitute a client aimed at a local server.
 var newClient = func(cmd *cobra.Command) (*yt.Client, error) {
+	if url := os.Getenv(readURLEnv); url != "" {
+		return yt.New(cmd.Context(), http.DefaultClient, strings.TrimRight(url, "/")+"/")
+	}
 	cfg := configFrom(cmd)
 	if err := cfg.RequireClient(); err != nil {
 		return nil, err
@@ -156,6 +164,7 @@ func newRootCommand() *cobra.Command {
 		newCommentCommand(),
 		newUploadCommand(),
 		newAnalyticsCommand(),
+		newMCPCommand(),
 	)
 
 	return cmd
@@ -202,4 +211,4 @@ func checkLimit(n, max int64) error {
 	return nil
 }
 
-var privacyStatuses = []string{"public", "unlisted", "private"}
+var privacyStatuses = yt.PrivacyStatuses

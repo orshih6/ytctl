@@ -646,16 +646,16 @@ func TestQuotaErrorIsExplained(t *testing.T) {
 
 func TestBuildUpload(t *testing.T) {
 	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
-	base := uploadOptions{Title: "T", Privacy: "private", Category: "28"}
+	base := yt.Draft{Title: "T", Privacy: "private", Category: "28"}
 
-	with := func(change func(*uploadOptions)) uploadOptions {
+	with := func(change func(*yt.Draft)) yt.Draft {
 		o := base
 		change(&o)
 		return o
 	}
 
 	t.Run("defaults", func(t *testing.T) {
-		v, err := buildUpload(base, now)
+		v, err := base.Video(now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -672,7 +672,7 @@ func TestBuildUpload(t *testing.T) {
 	})
 
 	t.Run("publish-at forces private and is sent in UTC", func(t *testing.T) {
-		v, err := buildUpload(with(func(o *uploadOptions) { o.Privacy = "public"; o.PublishAt = "2026-06-02T09:00:00+08:00" }), now)
+		v, err := with(func(o *yt.Draft) { o.Privacy = "public"; o.PublishAt = "2026-06-02T09:00:00+08:00" }).Video(now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -681,24 +681,24 @@ func TestBuildUpload(t *testing.T) {
 		}
 	})
 
-	for name, opts := range map[string]uploadOptions{
-		"no title":             with(func(o *uploadOptions) { o.Title = "  " }),
-		"title too long":       with(func(o *uploadOptions) { o.Title = strings.Repeat("x", 101) }),
-		"title with brackets":  with(func(o *uploadOptions) { o.Title = "a <b>" }),
-		"description too long": with(func(o *uploadOptions) { o.Description = strings.Repeat("x", 5001) }),
-		"bad privacy":          with(func(o *uploadOptions) { o.Privacy = "hidden" }),
-		"publish-at in past":   with(func(o *uploadOptions) { o.PublishAt = "2026-06-01T11:00:00Z" }),
-		"publish-at no offset": with(func(o *uploadOptions) { o.PublishAt = "2026-06-02 09:00" }),
+	for name, opts := range map[string]yt.Draft{
+		"no title":             with(func(o *yt.Draft) { o.Title = "  " }),
+		"title too long":       with(func(o *yt.Draft) { o.Title = strings.Repeat("x", 101) }),
+		"title with brackets":  with(func(o *yt.Draft) { o.Title = "a <b>" }),
+		"description too long": with(func(o *yt.Draft) { o.Description = strings.Repeat("x", 5001) }),
+		"bad privacy":          with(func(o *yt.Draft) { o.Privacy = "hidden" }),
+		"publish-at in past":   with(func(o *yt.Draft) { o.PublishAt = "2026-06-01T11:00:00Z" }),
+		"publish-at no offset": with(func(o *yt.Draft) { o.PublishAt = "2026-06-02 09:00" }),
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := buildUpload(opts, now); err == nil {
+			if _, err := opts.Video(now); err == nil {
 				t.Error("no error")
 			}
 		})
 	}
 
 	t.Run("100 non-ASCII characters is not too long", func(t *testing.T) {
-		if _, err := buildUpload(with(func(o *uploadOptions) { o.Title = strings.Repeat("ө", 100) }), now); err != nil {
+		if _, err := with(func(o *yt.Draft) { o.Title = strings.Repeat("ө", 100) }).Video(now); err != nil {
 			t.Error(err)
 		}
 	})
